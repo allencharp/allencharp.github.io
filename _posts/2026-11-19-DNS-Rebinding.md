@@ -42,25 +42,27 @@ Most people resolve through `8.8.8.8`. But that is a *recursive resolver* — a 
 
 Not browser cookies — the victim's browser becomes a hand reaching into places only the victim can reach: local admin panels on `127.0.0.1:8080`, the home router, internal Redis / Docker API / Elasticsearch, cloud metadata at `169.254.169.254`. These are often unauthenticated precisely because someone decided they were "internal only". Rebinding is the browser-side cousin of SSRF.
 
-# Defense, in Four Layers
+# Defense: One Central Layer, One Real Layer
 
-**Browser.** DNS pinning and Chrome's Private Network Access preflight make the timing harder, but are not the only control.
+The target is not just `127.0.0.1` — a name can be rebound to **any** address the victim's browser can reach: localhost, the home router, internal servers, cloud metadata. Every unauthenticated service reachable from a browser is a candidate. You do not fix that by hardening each one blindly; two layers cover it.
 
-**DNS resolver.** The layer you control on your own network: refuse answers where a public domain maps to a private range (`127/8`, `10/8`, `172.16/12`, `192.168/16`, `169.254/16`). This is the "rebinding protection" switch in Pi-hole and enterprise gateways. Moving DNS internal is not the fix — adding this rule is.
+**Central mitigation — the internal DNS resolver.** Refuse any answer where a public domain resolves into a private range (`127/8`, `10/8`, `172.16/12`, `192.168/16`, `169.254/16`). One rule covers every target above — this is the "rebinding protection" switch in Pi-hole and enterprise gateways. Moving DNS onto the internal network is not the fix; adding this rule is. Browser-side DNS pinning and Private Network Access preflight help too, but have been bypassed before — treat them as a third layer, not the control.
 
-**Service — the real fix.** The request carries `Host: evil.com`, since that is the URL the script used. Reject hosts you do not recognise:
+**The real fix — make each service refuse strangers.** Rebinding can change the IP behind a name, but it cannot change the `Host` header: the script fetched `http://evil.com/admin`, so the service receives `Host: evil.com` even though the connection came from the victim's own machine. Reject hosts you do not recognise:
 
 ```
 server {
-    listen 80 default_server;
-    return 403;
+    listen 8080 default_server;      # match the service's actual port
+    return 403;                       # unmatched Host → deny
 }
 server {
-    listen 80;
+    listen 8080;
     server_name localhost 127.0.0.1 internal.example.local;
     ...
 }
 ```
+
+Two traps in those lines. First, the `default_server` block with `return 403` must exist and be explicit — if no server is marked default, Nginx silently uses the **first** block for unmatched hosts, and if that is your real service you have blocked nothing. Second, the `listen` port must match the service; correct logic on the wrong port protects nothing. Note that `server_name` matching ignores the port, so `Host: localhost:8080` still matches `server_name localhost`.
 
 Self-check — a normal page instead of 403 means the service trusts whatever Host it is handed:
 
@@ -68,13 +70,17 @@ Self-check — a normal page instead of 403 means the service trusts whatever Ho
 curl -H "Host: evil.com" http://127.0.0.1:8080/admin -i
 ```
 
-Also validate `Origin` / `Sec-Fetch-Site`, bind dev servers to `127.0.0.1`, authenticate internal admin interfaces, require IMDSv2 for cloud metadata. The deeper lesson: any trust check living inside the code it checks is defeatable — the trust anchor belongs on the server.
+**Origin helps on writes, Sec-Fetch-Site does not.** During rebinding the browser considers the request same-origin, so `Sec-Fetch-Site` arrives as `same-origin` — it cannot detect this attack and is a CSRF control, not a rebinding one. `Origin` carries `http://evil.com` on POST-like requests and can be allowlisted, but safe GETs send no `Origin` at all. Neither replaces Host validation.
+
+**Authentication is the more general fix.** Even if a rebound request reaches the service, a login or token stops the read. Most internal services are hit precisely because someone decided "it is on the LAN, no auth needed". Bind dev servers to `127.0.0.1`, authenticate internal admin interfaces, require IMDSv2 for cloud metadata.
+
+**The audit question:** do not ask "what IP is it bound to" — ask *"can a cross-origin request from evil.com read anything here?"* If it needs a session, rebinding fails. If it answers unauthenticated, it needs fixing. Any trust check that lives inside the code it checks is defeatable — the trust anchor belongs on the server.
 
 # Rebinding Is Not Replay
 
 | Technique | What changes | Whom it fools | Fix |
 | --- | --- | --- | --- |
-| Rebinding | domain stays, **answer swapped** | browser — "same origin" | Host validation, DNS filter, PNA |
+| Rebinding | domain stays, **answer swapped** | browser — "same origin" | Host validation, auth, DNS filter, PNA |
 | Replay | **nothing** — old valid message resent | "this is fresh" | nonce, timestamp, DNSSEC |
 | Cache poisoning | a **forged** answer injected | resolver — "genuine" | ID/port randomisation, DNSSEC |
 
