@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 350" width="100%" role="img">
+  <title>One domain name, two DNS answers</title>
+  <desc>The same domain evil.com first resolves to the attacker's server to deliver JavaScript, then after TTL expiry to 127.0.0.1 so the script reaches a local service.</desc>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5"
+      markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke"
+        stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      .th { font-family: var(--font-sans, sans-serif); font-size: 14px; font-weight: 500; }
+      .ts { font-family: var(--font-sans, sans-serif); font-size: 13px; font-weight: 400; }
+      .mono { font-family: var(--font-mono, monospace); font-size: 12px; font-weight: 400; }
+    </style>
+  </defs>
+
+  <rect x="40" y="36" width="290" height="220" rx="12" fill="#E6F1FB" stroke="#378ADD" stroke-width="0.5"/>
+  <text class="th" x="60" y="62" dominant-baseline="central" fill="#0C447C">First answer — deliver the script</text>
+  <rect x="60" y="82" width="250" height="36" rx="8" fill="#FFFFFF" stroke="#85B7EB" stroke-width="0.5"/>
+  <text class="mono" x="185" y="100" text-anchor="middle" dominant-baseline="central" fill="#0C447C">evil.com</text>
+  <path d="M185 118 L185 132" fill="none" stroke="#378ADD" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text class="ts" x="185" y="150" text-anchor="middle" dominant-baseline="central" fill="#185FA5">resolves to 203.0.113.10 (attacker)</text>
+  <path d="M185 168 L185 182" fill="none" stroke="#378ADD" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text class="ts" x="185" y="200" text-anchor="middle" dominant-baseline="central" fill="#185FA5">browser loads malicious JavaScript</text>
+  <text class="mono" x="185" y="234" text-anchor="middle" dominant-baseline="central" fill="#0C447C">TTL = 0</text>
+
+  <rect x="350" y="36" width="290" height="220" rx="12" fill="#FCEBEB" stroke="#E24B4A" stroke-width="0.5"/>
+  <text class="th" x="370" y="62" dominant-baseline="central" fill="#791F1F">Second answer — reach the inside</text>
+  <rect x="370" y="82" width="250" height="36" rx="8" fill="#FFFFFF" stroke="#F09595" stroke-width="0.5"/>
+  <text class="mono" x="495" y="100" text-anchor="middle" dominant-baseline="central" fill="#791F1F">evil.com</text>
+  <path d="M495 118 L495 132" fill="none" stroke="#E24B4A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text class="ts" x="495" y="150" text-anchor="middle" dominant-baseline="central" fill="#A32D2D">resolves to 127.0.0.1 (local machine)</text>
+  <path d="M495 168 L495 182" fill="none" stroke="#E24B4A" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text class="ts" x="495" y="200" text-anchor="middle" dominant-baseline="central" fill="#A32D2D">script reads a local service response</text>
+  <text class="mono" x="495" y="234" text-anchor="middle" dominant-baseline="central" fill="#791F1F">same name, new IP</text>
+
+  <rect x="40" y="278" width="600" height="52" rx="8" fill="#F1EFE8" stroke="#888780" stroke-width="0.5"/>
+  <text class="ts" x="340" y="296" text-anchor="middle" dominant-baseline="central" fill="#444441">The browser still sees one name — evil.com — so it treats both requests as same-origin.</text>
+  <text class="ts" x="340" y="316" text-anchor="middle" dominant-baseline="central" fill="#5F5E5A">Nothing in the origin tuple records which IP answered.</text>
+</svg>
